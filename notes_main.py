@@ -1,4 +1,5 @@
 import pygame as pg
+import pygame_menu
 import random
 
 pg.init()
@@ -157,7 +158,36 @@ class Spring(BaseBonus):
         player.speed = -50
         self.image = pg.image.load('img/spring_1.png')
 
+class BaseEnemy(Sprite):
+    def update(self):
+        if self.rect.y > H:
+            self.kill()
+
+    def on_collision(self, player):
+        player.kill()
+
+class Hole(BaseEnemy):
+    def __init__(self, x, y):
+        super().__init__(x, y, 'img/enemy_hole.png')
+
+enemies = pg.sprite.Group()
+
+def spawn_enemy(delay):
+    if delay > 5000:
+        delay = 0
+        Enemy = random.choice([Hole])
+        x  = random.randint(0, W - 80)
+        e = Enemy(x, -50)
+        enemies.add(e)
+    return delay
+
 def main():
+    passed_time = 0
+
+    hit_enemy = pg.sprite.spritecollide(doodle, enemies, True)
+    if hit_enemy:
+        doodle.kill()
+
     while True:
         # 1
         for e in pg.event.get():
@@ -166,22 +196,47 @@ def main():
 
         # 2
         doodle.update()
+        enemies.update()
         platforms.update()
         if len(platforms) < 25:
             spawn_platform()
         pg.sprite.spritecollide(doodle, platforms, False, collided=is_top_collision)
-
+        hit_enemy = pg.sprite.spritecollide(doodle, enemies, False)
+        if hit_enemy:
+            doodle.kill()
         if doodle.speed < 0 and doodle.rect.bottom < H / 2:
             doodle.rect.y -= doodle.speed
+            global score
+            score += 1
             for platform in platforms:
                 platform.rect.y -= doodle.speed
+            for e in enemies:
+                e.rect.y -= doodle.speed
+
+        passed_time = spawn_enemy(passed_time)
+
         # 3
         display.fill('white')
         platforms.draw(display)
+        enemies.draw(display)
         doodle.draw()
         draw_text(f"Score: {score}", 0, 0)
         pg.display.update()
-        pg.time.delay(1000 // 60)
+        passed_time += pg.time.delay(1000 // 60)
+
+def show_end_screen():
+    end_menu = pygame_menu.menu.Menu('Игра окончена', 300, 400, theme=pygame_menu.themes.THEME_BLUE)
+    end_menu.add.label(f'Всего очков: {score}', font_size=30)
+    end_menu.add.button('Заново', main)
+    end_menu.add.button('Выйти', pygame_menu.events.EXIT)
+    end_menu.mainloop(display)
+
+def show_start_screen():
+    menu = pygame_menu.Menu('Doodle Jump', 300, 400, theme=pygame_menu.themes.THEME_BLUE)
+    menu.add.button("Начать", main)
+    menu.add.button('Выйти', pygame_menu.events.EXIT)
+    menu.mainloop(display)
+
 
 if __name__ == '__main__':
-    main()
+    show_start_screen()
