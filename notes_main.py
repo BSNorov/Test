@@ -1,171 +1,199 @@
-name = input("Введите ваше имя: ").strip()
+import pygame as pg
+import random
 
-while not name:
-    name = input("Имя не может быть пустым. Введите имя: ").strip()
+pg.init()
+W, H = 480, 640
+display = pg.display.set_mode((W, H))
 
-print(f"Здравствуйте, {name}!")
+GRAVITY = 1
+JUMP = -30
+PLATFORM_WIDTH = 105
+MIN_GAP = 90
+MAX_GAP = 180
 
-risk = 0
-max_attempts = 5
+class Sprite(pg.sprite.Sprite):
+    def __init__(self, x, y, image_path):
+        super().__init__()
+        self.image = pg.image.load(image_path)
+        self.rect = self.image.get_rect(center=(x, y))
+        self.dead = False
 
-while True:
-    antivirus = input("Включен ли антивирус? (да/нет): ").strip().lower()
+    def update(self):
+        super().update()
 
-    if antivirus == "да":
-        antivirus_status = "Антивирус включен"
-        break
-    elif antivirus == "нет":
-        antivirus_status = "Антивирус выключен"
-        risk += 25
-        break
-    else:
-        print("Ошибка! Введите да или нет")
+    def draw(self):
+        display.blit(self.image, self.rect)
 
-print(antivirus_status)
+    def kill(self):
+        self.dead = True
+        super().kill()
 
-while True:
-    firewall = input("Включен ли межсетевой экран? (да/нет): ").strip().lower()
 
-    if firewall == "да":
-        firewall_status = "Межсетевой экран включен"
-        break
-    elif firewall == "нет":
-        firewall_status = "Межсетевой экран выключен"
-        risk += 25
-        break
-    else:
-        print("Ошибка! Введите да или нет")
+class Player(Sprite):
+    def __init__(self):
+        super().__init__(W // 2, H // 2, 'img/doodle_left.png')
+        self.image_left = self.image
+        self.image_right = pg.transform.flip(self.image, True, False)
+        self.speed = 0
 
-print(firewall_status)
+    def update(self):
+        keys = pg.key.get_pressed()
+        if keys[pg.K_LEFT]:
+            self.rect.x -= 5
+            self.image = self.image_left
+        if keys[pg.K_RIGHT]:
+            self.rect.x += 5
+            self.image = self.image_right
 
-while True:
-    try:
-        wrong_attempts = int(input("Введите количество неправильных попыток входа: "))
+        if self.rect.left > W:
+            self.rect.left = 0
+        if self.rect.right < 0:
+            self.rect.right = W
 
-        if wrong_attempts < 0:
-            print("Ошибка! Количество попыток не может быть отрицательным")
+        self.speed += GRAVITY
+        self.rect.y += self.speed
+
+    def draw(self):
+        if self.rect.y > H:
+            self.rect.y = H // 2
+            # draw_text('Game Over', W // 2 - 30, H // 2 - 10)
         else:
-            break
+            display.blit(self.image, self.rect)
 
-    except ValueError:
-        print("Ошибка! Введите целое число")
+class BaseBonus(Sprite):
+    def __init__(self, image_path, plat: 'BasePlatform'):
+        img = pg.image.load(image_path)
+        w = img.get_width()
+        h = img.get_height()
+        rect = plat.rect
+        x = random.randint(rect.left + w // 2, rect.right - w // 2)
+        y = rect.top - h // 2
+        super().__init__(x, y, image_path)
+        self.platform = plat
+        self.dx = self.rect.x - self.platform.rect.x
 
-if wrong_attempts < max_attempts:
-    wrong_attempts_status = "Количество неправильных попыток в норме"
+    def on_collision(self, player):
+        global score
+        score += 1000
+        self.kill()
 
-elif wrong_attempts == max_attempts:
-    wrong_attempts_status = "Достигнуто максимальное количество попыток"
-    risk += 30
+    def update(self):
+        self.rect.x = self.platform.rect.x + self.dx
+        if self.platform.dead:
+            self.kill()
 
-else:
-    wrong_attempts_status = "Превышено максимальное количество попыток"
-    risk += 30
+class Spring(BaseBonus):
+    def __init__(self, plat):
+        super().__init__('img/spring.png', plat)
 
-print(wrong_attempts_status)
+    def on_collision(self, player):
+        player.speed = -50
+        self.image = pg.image.load('img/spring_1.png')
 
-role = input("Введите роль пользователя: ").strip().lower()
+class Hat(BaseBonus):
+    def __init__(self, plat:'BasePlatform'):
+        super().__init__()
+        
+class Jetpack(BaseBonus):
+    def __init__(self, plat:'BasePlatform'):
+        super().__init__()
+            
 
-if role == "администратор":
-    role_status = "Администратор системы"
-    role_access = "Полный доступ"
+class BasePlatform(Sprite):
+    def on_collision(self, player):
+        player.speed = JUMP
 
-elif role == "оператор":
-    role_status = "Оператор системы"
-    role_access = "Стандартный доступ"
+    def update(self):
+        super().update()
+        if self.rect.top > H:
+            self.kill()
+            spawn_platform()
 
-elif role == "гость":
-    role_status = "Гость"
-    role_access = "Ограниченный доступ"
+    def attach_bonus(self):
+        if random.randint(0, 100) > 90:
+            Bonus = random.choice([Spring])
+            obj = Bonus(self)
+            platforms.add(obj)
 
-else:
-    role_status = "Неизвестная роль"
-    role_access = "Доступ запрещен"
+class NormalPlatform(BasePlatform):
+    def __init__(self, x, y):
+        super().__init__(x, y, 'img/green.png')
 
-while True:
-    second_factor = input("Подтвержден ли второй фактор? (да/нет): ").strip().lower()
+class SpringPlatform(BasePlatform):
+    def __init__(self, x, y):
+        super().__init__(x, y, 'img/purple.png')
 
-    if second_factor == "да":
-        second_factor_status = "Второй фактор подтвержден"
-        break
+    def on_collision(self, player):
+        player.speed = 1.3 * JUMP
 
-    elif second_factor == "нет":
-        second_factor_status = "Второй фактор не подтвержден"
-        risk += 20
-        break
+class BreakablePlatform(BasePlatform):
+    def __init__(self, x, y):
+        super().__init__(x, y, 'img/red.png')
 
-    else:
-        print("Ошибка! Введите да или нет")
+    def on_collision(self, player):
+        player.speed = JUMP
+        self.kill()
 
-print(second_factor_status)
+class MovingPlatform(BasePlatform):
+    def __init__(self, x, y):
+        super().__init__(x, y, 'img/blue.png')
+        self.direction = random.choice([-1, 1])
+        self.speed = 3
 
-if risk < 25:
-    risk_status = "Низкий"
+    def update(self):
+        super().update()
+        self.rect.x += self.speed * self.direction
+        if self.rect.right > W or self.rect.left < 0:
+            self.direction *= -1
 
-elif risk < 50:
-    risk_status = "Средний"
+platforms = pg.sprite.Group()
 
-elif risk < 75:
-    risk_status = "Высокий"
+def spawn_platform():
+    platform = platforms.sprites()[-1]
+    y = platform.rect.y - random.randint(MIN_GAP, MAX_GAP)
+    x = random.randint(0, W - PLATFORM_WIDTH)
+    types = [
+        MovingPlatform, BreakablePlatform, SpringPlatform,
+        NormalPlatform
+    ]
+    Plat = random.choice(types)
+    platform = Plat(x, y)
+    platform.attach_bonus()
+    platforms.add(platform)
 
-else:
-    risk_status = "Критический"
+doodle = Player()
 
-if role not in ("администратор", "оператор", "гость"):
-    role_access = "Доступ запрещен"
-    access_reason = "Неизвестная роль пользователя"
+platform = NormalPlatform(W // 2 - PLATFORM_WIDTH // 2, H - 50)
+platforms.add(platform)
 
-elif wrong_attempts >= max_attempts:
-    role_access = "Доступ запрещен"
-    access_reason = "Достигнут или превышен лимит попыток входа"
+def is_top_collision(player: Player, platform: BasePlatform):
+    if player.rect.colliderect(platform.rect):
+        if player.speed > 0:
+            if player.rect.bottom < platform.rect.bottom:
+                platform.on_collision(player)
 
-elif second_factor != "да":
-    role_access = "Доступ запрещен"
-    access_reason = "Второй фактор не подтвержден"
+def main():
+    while True:
+        #1
+        for e in pg.event.get():
+            if e.type == pg.QUIT:
+                return
+        #2
+        doodle.update()
+        platforms.update()
+        pg.sprite.spritecollide(doodle, platforms, False, collided=is_top_collision)
+        if len(platforms) < 25:
+            spawn_platform()
+        if doodle.speed < 0 and doodle.rect.bottom < H / 2:
+            doodle.rect.y -= doodle.speed
+            for platform in platforms:
+                platform.rect.y -= doodle.speed
+        #3
+        display.fill('white')
+        platforms.draw(display)
+        doodle.draw()
+        pg.display.update()
+        pg.time.delay(1000 // 60)
 
-elif risk >= 75:
-    role_access = "Доступ запрещен"
-    access_reason = "Критический уровень риска"
-
-else:
-    access_reason = "Проверки доступа пройдены"
-
-print("\n" + "=" * 50)
-print("ИТОГОВЫЙ ОТЧЕТ СИСТЕМЫ БЕЗОПАСНОСТИ")
-print("=" * 50)
-
-print(f"Пользователь: {name}")
-print(f"Антивирус: {antivirus_status}")
-print(f"Межсетевой экран: {firewall_status}")
-print(f"Неправильных попыток входа: {wrong_attempts}")
-print(f"Статус попыток: {wrong_attempts_status}")
-print(f"Баллы риска: {risk}/100")
-print(f"Уровень риска: {risk_status}")
-print(f"Роль пользователя: {role_status}")
-print(f"Двухфакторная аутентификация: {second_factor_status}")
-print(f"Доступ к системе: {role_access}")
-print(f"Причина решения: {access_reason}")
-
-print("=" * 50)
-print("РЕКОМЕНДАЦИИ ПО БЕЗОПАСНОСТИ")
-print("=" * 50)
-
-if antivirus == "нет":
-    print("- Включите антивирус")
-
-if firewall == "нет":
-    print("- Включите межсетевой экран")
-
-if wrong_attempts >= max_attempts:
-    print("- Проверьте подозрительные попытки входа")
-
-if second_factor == "нет":
-    print("- Подтвердите второй фактор аутентификации")
-
-if role not in ("администратор", "оператор", "гость"):
-    print("- Проверьте роль пользователя")
-
-if risk == 0 and role in ("администратор", "оператор", "гость"):
-    print("Угрозы по заданным критериям не обнаружены")
-
-print("=" * 50)
-print("Проверка безопасности завершена")
+if __name__ == '__main__':
+    main()
