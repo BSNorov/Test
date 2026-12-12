@@ -5,11 +5,20 @@ pg.init()
 W, H = 480, 640
 display = pg.display.set_mode((W, H))
 
+FPS = 60
+
 GRAVITY = 1
 JUMP = -30
 PLATFORM_WIDTH = 105
 MIN_GAP = 90
 MAX_GAP = 180
+score = 0
+font_name = pg.font.match_font('Comic Sans', True, False)
+font = pg.font.Font(font_name, 36)
+
+def draw_text(text: str, x: int, y: int):
+    score_text = font.render(text, True, (0, 0, 0))
+    display.blit(score_text, (x, y))
 
 class Sprite(pg.sprite.Sprite):
     def __init__(self, x, y, image_path):
@@ -32,11 +41,15 @@ class Sprite(pg.sprite.Sprite):
 class Player(Sprite):
     def __init__(self):
         super().__init__(W // 2, H // 2, 'img/doodle_left.png')
+        self.using_bonus = False
         self.image_left = self.image
         self.image_right = pg.transform.flip(self.image, True, False)
         self.speed = 0
 
     def update(self):
+        if self.dead:
+            return
+
         keys = pg.key.get_pressed()
         if keys[pg.K_LEFT]:
             self.rect.x -= 5
@@ -52,13 +65,20 @@ class Player(Sprite):
 
         self.speed += GRAVITY
         self.rect.y += self.speed
+        if self.rect.y > H:
+            self.kill()
 
     def draw(self):
         if self.rect.y > H:
-            self.rect.y = H // 2
-            # draw_text('Game Over', W // 2 - 30, H // 2 - 10)
+            draw_text('Game Over', W // 2 - 30, H // 2 - 10)
         else:
             display.blit(self.image, self.rect)
+
+    def pick_up(self, player, bonus: 'BaseBonus'):
+        if player.rect.colliderect(bonus.rect) and not self.using_bonus:
+            bonus.on_collision(player)
+            self.using_bonus = True
+            return True
 
 class BaseBonus(Sprite):
     def __init__(self, image_path, plat: 'BasePlatform'):
@@ -71,32 +91,72 @@ class BaseBonus(Sprite):
         super().__init__(x, y, image_path)
         self.platform = plat
         self.dx = self.rect.x - self.platform.rect.x
+        self.player: Player = None
+        self.power = -50
+        self.duration = FPS * 5
 
     def on_collision(self, player):
-        global score
-        score += 1000
-        self.kill()
+        if not player.using_bonus:
+            global score
+            self.player = player
+            score += 1000
 
     def update(self):
         self.rect.x = self.platform.rect.x + self.dx
-        if self.platform.dead:
+        if self.platform.dead and not self.player:
             self.kill()
+        if self.player:
+            self.rect.y = self.player.rect.y
+            self.rect.left = self.player.rect.right
+            self.duration -= 1
+            if self.duration > 0:
+                self.player.speed = self.power
+            else:
+                self.kill()
+            if self.player.speed < 0:
+                self.image = self.image_left
+                self.rect.left = self.player.rect.right
+            if self.player.speed > 0:
+                self.image = self.image_right
+                self.rect.right = self.player.rect.left
+
 
 class Spring(BaseBonus):
     def __init__(self, plat):
         super().__init__('img/spring.png', plat)
 
     def on_collision(self, player):
-        player.speed = -50
-        self.image = pg.image.load('img/spring_1.png')
+        if not player.using_bonus:
+            player.speed = -50
+            self.image = pg.image.load('img/spring_1.png')
+
+    def update(self):
+        super().update()
+
 
 class Hat(BaseBonus):
     def __init__(self, plat:'BasePlatform'):
-        super().__init__()
-        
+        super().__init__('img/hat_0.png', plat)
+        self.image_left = pg.image.load('img/hat_left.png')
+        self.image_right = pg.transform.flip(self.image_left, True, False)
+
+    def update(self):
+        super().update()
+
+    def on_collision(self, player: Player):
+        super().on_collision(player)
+
+
 class Jetpack(BaseBonus):
     def __init__(self, plat:'BasePlatform'):
-        super().__init__()
+        super().__init__('img/jetpack_0.png', plat)
+        self.image_right = pg.transform.flip(self.image, True, False)
+        self.image_left = self.image
+
+    def on_collision(self, player):
+        super().on_collision(player)
+
+bonuses = pg.sprite.Group()
             
 
 class BasePlatform(Sprite):
@@ -111,7 +171,7 @@ class BasePlatform(Sprite):
 
     def attach_bonus(self):
         if random.randint(0, 100) > 90:
-            Bonus = random.choice([Spring])
+            Bonus = random.choice([Spring, Hat, Jetpack])
             obj = Bonus(self)
             platforms.add(obj)
 
@@ -181,17 +241,24 @@ def main():
         #2
         doodle.update()
         platforms.update()
+        bonuses.update()
         pg.sprite.spritecollide(doodle, platforms, False, collided=is_top_collision)
         if len(platforms) < 25:
             spawn_platform()
         if doodle.speed < 0 and doodle.rect.bottom < H / 2:
             doodle.rect.y -= doodle.speed
+            global score
+            score += 1
             for platform in platforms:
                 platform.rect.y -= doodle.speed
+            for b in bonuses:
+                b.rect.y -= doodle.speed
         #3
         display.fill('white')
         platforms.draw(display)
         doodle.draw()
+        bonuses.draw(display)
+        draw_text(f"Score: {score}", 10, 10)
         pg.display.update()
         pg.time.delay(1000 // 60)
 
