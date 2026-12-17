@@ -1,67 +1,37 @@
-import pygame as pg
+from mcpi.minecraft import Minecraft
 
-pg.init()
+mc = Minecraft.create()
 
-SCREEN_WIDTH, SCREEN_HEIGHT = 480, 640
-BIRD_WIDTH = 50
-BIRD_HEIGHT = 50
-PIPE_WIDTH = 80
-PIPE_GAP = 250
-SPEED = 5
-WHITE = (255, 255, 255)
-GREEN = (0, 128, 0)
-YELLOW = (255, 255, 0)
+# Ввод данных
+name = input("Как назовём наше королевство? ")
 
-screen = pg.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+# Обработка данных
+x, y, z = mc.player.getTilePos()
+x = x + 10
 
-class Bird(pg.sprite.Sprite):
-    def __init__(self):
-        super().__init__()
-        self.image = pg.Surface([BIRD_WIDTH, BIRD_HEIGHT])
-        self.image.fill(YELLOW)
-        self.rect = self.image.get_rect(
-            center=(SCREEN_WIDTH // 4, SCREEN_HEIGHT // 2)
-        )
-        self.gravity = 1
-        self.lift = -15
-        self.velocity = 0
+# Основание крепости
+mc.setBlocks(x, y-1, z, x+16, y-1, z+16, 98)
 
-    def update(self):
-        self.velocity += self.gravity
-        self.rect.y += self.velocity
+# Стены крепости
+mc.setBlocks(x, y, z, x+16, y+5, z+16, 98)
 
-        if self.rect.top < 0:
-            self.rect.top = 0
-            self.velocity = 0
+# Освобождаем внутренний двор
+mc.setBlocks(x+1, y, z+1, x+15, y+5, z+15, 0)
 
-        if self.rect.bottom > SCREEN_HEIGHT:
-            self.rect.bottom = SCREEN_HEIGHT
-            self.velocity = 0
+# Четыре башни
+mc.setBlocks(x, y, z, x+2, y+9, z+2, 98)
+mc.setBlocks(x+14, y, z, x+16, y+9, z+2, 98)
+mc.setBlocks(x, y, z+14, x+2, y+9, z+16, 98)
+mc.setBlocks(x+14, y, z+14, x+16, y+9, z+16, 98)
 
-    def jump(self):
-        self.velocity = self.lift
+# Золотые вершины башен
+mc.setBlocks(x, y+10, z, x+2, y+10, z+2, 41)
+mc.setBlocks(x+14, y+10, z, x+16, y+10, z+2, 41)
+mc.setBlocks(x, y+10, z+14, x+2, y+10, z+16, 41)
+mc.setBlocks(x+14, y+10, z+14, x+16, y+10, z+16, 41)
 
-bird = Bird()
+# Главный вход
+mc.setBlocks(x+7, y, z, x+9, y+3, z, 0)
 
-def main():
-    while True:
-        # 1
-        events = pg.event.get()
-        for e in events:
-            if e.type == pg.QUIT:
-                return
-
-            if e.type == pg.KEYDOWN:
-                if e.key == pg.K_SPACE:
-                    bird.jump()
-
-        # 2
-        bird.update()
-        # 3
-        screen.fill(WHITE)
-        screen.blit(bird.image, bird.rect)
-        pg.display.update()
-        pg.time.delay(30)
-
-if __name__ == '__main__':
-    main()
+# Вывод результат
+mc.postToChat("Королевство " + name + " построено!")
