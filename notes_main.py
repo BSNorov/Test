@@ -1,266 +1,54 @@
-import pygame as pg
-import random
+from mcpi.minecraft import Minecraft
+from time import sleep
 
-pg.init()
-W, H = 480, 640
-display = pg.display.set_mode((W, H))
+mc = Minecraft.create()
+x, y, z = mc.player.getTilePos()
+my_items = [42, 41, 57, 49, 89]
+d = z + 14
 
-FPS = 60
+# Голова и два уха.
+mc.setBlocks(x-7, y, d, x+7, y+9, d, my_items[0])
+mc.setBlocks(x-9, y+3, d, x-8, y+6, d, my_items[1])
+mc.setBlocks(x+8, y+3, d, x+9, y+6, d, my_items[1])
 
-GRAVITY = 1
-JUMP = -30
-PLATFORM_WIDTH = 105
-MIN_GAP = 90
-MAX_GAP = 180
-score = 0
-font_name = pg.font.match_font('Comic Sans', True, False)
-font = pg.font.Font(font_name, 36)
+# Два глаза берут материал из одной ячейки.
+mc.setBlocks(x-5, y+5, d, x-3, y+7, d, my_items[2])
+mc.setBlocks(x+3, y+5, d, x+5, y+7, d, my_items[2])
 
-def draw_text(text: str, x: int, y: int):
-    score_text = font.render(text, True, (0, 0, 0))
-    display.blit(score_text, (x, y))
+# Рот, стойка антенны и лампа.
+mc.setBlocks(x-2, y, d, x+2, y+2, d, my_items[3])
+mc.setBlocks(x, y+10, d, x, y+11, d, my_items[1])
+mc.setBlock(x, y+12, d, my_items[4])
 
-class Sprite(pg.sprite.Sprite):
-    def __init__(self, x, y, image_path):
-        super().__init__()
-        self.image = pg.image.load(image_path)
-        self.rect = self.image.get_rect(center=(x, y))
-        self.dead = False
+# Продлеваем дорожку за ворота. Индекс для ответа ищем в списке.
+mc.setBlocks(x-1, y-1, z+2, x+1, y-1, z+31, my_items[2])
+print("Рюкзак:", my_items)
+answer = input("Какой индекс у обсидиана (ID 49)? ")
+while answer.strip() != str(my_items.index(49)):
+    answer = input("Считай с нуля. Введи индекс, а не ID материала: ")
 
-    def update(self):
-        super().update()
+# Даём время переключиться в Minecraft. Глаза мигнут дважды.
+sleep(3)
+for light in [89, 57, 89, 57]:
+    my_items[2] = light
+    mc.setBlocks(x-5, y+5, d, x-3, y+7, d, my_items[2])
+    mc.setBlocks(x+3, y+5, d, x+5, y+7, d, my_items[2])
+    sleep(0.45)
 
-    def draw(self):
-        display.blit(self.image, self.rect)
+# Меняем обсидиан на воздух. Убираем по одному ряду снизу вверх.
+my_items[3] = 0
+for h in [0, 1, 2]:
+    mc.setBlocks(x-2, y+h, d, x+2, y+h, d, my_items[3])
+    sleep(0.4)
 
-    def kill(self):
-        self.dead = True
-        super().kill()
-
-
-class Player(Sprite):
-    def __init__(self):
-        super().__init__(W // 2, H // 2, 'img/doodle_left.png')
-        self.using_bonus = False
-        self.image_left = self.image
-        self.image_right = pg.transform.flip(self.image, True, False)
-        self.speed = 0
-
-    def update(self):
-        if self.dead:
-            return
-
-        keys = pg.key.get_pressed()
-        if keys[pg.K_LEFT]:
-            self.rect.x -= 5
-            self.image = self.image_left
-        if keys[pg.K_RIGHT]:
-            self.rect.x += 5
-            self.image = self.image_right
-
-        if self.rect.left > W:
-            self.rect.left = 0
-        if self.rect.right < 0:
-            self.rect.right = W
-
-        self.speed += GRAVITY
-        self.rect.y += self.speed
-        if self.rect.y > H:
-            self.kill()
-
-    def draw(self):
-        if self.rect.y > H:
-            draw_text('Game Over', W // 2 - 30, H // 2 - 10)
-        else:
-            display.blit(self.image, self.rect)
-
-    def pick_up(self, player, bonus: 'BaseBonus'):
-        if player.rect.colliderect(bonus.rect) and not self.using_bonus:
-            bonus.on_collision(player)
-            self.using_bonus = True
-            return True
-
-class BaseBonus(Sprite):
-    def __init__(self, image_path, plat: 'BasePlatform'):
-        img = pg.image.load(image_path)
-        w = img.get_width()
-        h = img.get_height()
-        rect = plat.rect
-        x = random.randint(rect.left + w // 2, rect.right - w // 2)
-        y = rect.top - h // 2
-        super().__init__(x, y, image_path)
-        self.platform = plat
-        self.dx = self.rect.x - self.platform.rect.x
-        self.player: Player = None
-        self.power = -50
-        self.duration = FPS * 5
-
-    def on_collision(self, player):
-        if not player.using_bonus:
-            global score
-            self.player = player
-            score += 1000
-
-    def update(self):
-        self.rect.x = self.platform.rect.x + self.dx
-        if self.platform.dead and not self.player:
-            self.kill()
-        if self.player:
-            self.rect.y = self.player.rect.y
-            self.rect.left = self.player.rect.right
-            self.duration -= 1
-            if self.duration > 0:
-                self.player.speed = self.power
-            else:
-                self.kill()
-            if self.player.speed < 0:
-                self.image = self.image_left
-                self.rect.left = self.player.rect.right
-            if self.player.speed > 0:
-                self.image = self.image_right
-                self.rect.right = self.player.rect.left
-
-
-class Spring(BaseBonus):
-    def __init__(self, plat):
-        super().__init__('img/spring.png', plat)
-
-    def on_collision(self, player):
-        if not player.using_bonus:
-            player.speed = -50
-            self.image = pg.image.load('img/spring_1.png')
-
-    def update(self):
-        super().update()
-
-
-class Hat(BaseBonus):
-    def __init__(self, plat:'BasePlatform'):
-        super().__init__('img/hat_0.png', plat)
-        self.image_left = pg.image.load('img/hat_left.png')
-        self.image_right = pg.transform.flip(self.image_left, True, False)
-
-    def update(self):
-        super().update()
-
-    def on_collision(self, player: Player):
-        super().on_collision(player)
-
-
-class Jetpack(BaseBonus):
-    def __init__(self, plat:'BasePlatform'):
-        super().__init__('img/jetpack_0.png', plat)
-        self.image_right = pg.transform.flip(self.image, True, False)
-        self.image_left = self.image
-
-    def on_collision(self, player):
-        super().on_collision(player)
-
-bonuses = pg.sprite.Group()
-            
-
-class BasePlatform(Sprite):
-    def on_collision(self, player):
-        player.speed = JUMP
-
-    def update(self):
-        super().update()
-        if self.rect.top > H:
-            self.kill()
-            spawn_platform()
-
-    def attach_bonus(self):
-        if random.randint(0, 100) > 90:
-            Bonus = random.choice([Spring, Hat, Jetpack])
-            obj = Bonus(self)
-            platforms.add(obj)
-
-class NormalPlatform(BasePlatform):
-    def __init__(self, x, y):
-        super().__init__(x, y, 'img/green.png')
-
-class SpringPlatform(BasePlatform):
-    def __init__(self, x, y):
-        super().__init__(x, y, 'img/purple.png')
-
-    def on_collision(self, player):
-        player.speed = 1.3 * JUMP
-
-class BreakablePlatform(BasePlatform):
-    def __init__(self, x, y):
-        super().__init__(x, y, 'img/red.png')
-
-    def on_collision(self, player):
-        player.speed = JUMP
-        self.kill()
-
-class MovingPlatform(BasePlatform):
-    def __init__(self, x, y):
-        super().__init__(x, y, 'img/blue.png')
-        self.direction = random.choice([-1, 1])
-        self.speed = 3
-
-    def update(self):
-        super().update()
-        self.rect.x += self.speed * self.direction
-        if self.rect.right > W or self.rect.left < 0:
-            self.direction *= -1
-
-platforms = pg.sprite.Group()
-
-def spawn_platform():
-    platform = platforms.sprites()[-1]
-    y = platform.rect.y - random.randint(MIN_GAP, MAX_GAP)
-    x = random.randint(0, W - PLATFORM_WIDTH)
-    types = [
-        MovingPlatform, BreakablePlatform, SpringPlatform,
-        NormalPlatform
-    ]
-    Plat = random.choice(types)
-    platform = Plat(x, y)
-    platform.attach_bonus()
-    platforms.add(platform)
-
-doodle = Player()
-
-platform = NormalPlatform(W // 2 - PLATFORM_WIDTH // 2, H - 50)
-platforms.add(platform)
-
-def is_top_collision(player: Player, platform: BasePlatform):
-    if player.rect.colliderect(platform.rect):
-        if player.speed > 0:
-            if player.rect.bottom < platform.rect.bottom:
-                platform.on_collision(player)
-
-def main():
-    while True:
-        #1
-        for e in pg.event.get():
-            if e.type == pg.QUIT:
-                return
-        #2
-        doodle.update()
-        platforms.update()
-        bonuses.update()
-        pg.sprite.spritecollide(doodle, platforms, False, collided=is_top_collision)
-        if len(platforms) < 25:
-            spawn_platform()
-        if doodle.speed < 0 and doodle.rect.bottom < H / 2:
-            doodle.rect.y -= doodle.speed
-            global score
-            score += 1
-            for platform in platforms:
-                platform.rect.y -= doodle.speed
-            for b in bonuses:
-                b.rect.y -= doodle.speed
-        #3
-        display.fill('white')
-        platforms.draw(display)
-        doodle.draw()
-        bonuses.draw(display)
-        draw_text(f"Score: {score}", 10, 10)
-        pg.display.update()
-        pg.time.delay(1000 // 60)
-
-if __name__ == '__main__':
-    main()
+# Каждая арка состоит из двух стоек, перекладины и лампы.
+# 35 — шерсть. Последнее число задаёт её цвет в классической MCPI.
+colors = [14, 1, 4, 5, 3, 11, 10]
+a = d + 3
+for color in colors:
+    mc.setBlocks(x-3, y, a, x-3, y+4, a, 35, color)
+    mc.setBlocks(x+3, y, a, x+3, y+4, a, 35, color)
+    mc.setBlocks(x-3, y+5, a, x+3, y+5, a, 35, color)
+    mc.setBlock(x, y+5, a, my_items[4])
+    a = a + 2
+    sleep(0.55)
