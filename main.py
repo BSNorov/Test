@@ -14,6 +14,14 @@ GREEN = (0, 128, 0)
 YELLOW = (255, 255, 0)
 
 screen = pg.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
+font = pg.font.Font(None, 36)
+score = 0
+
+pg.display.set_caption("Flappy Bird")
+
+def draw_score():
+    score_text = font.render(f"Score: {int(score)}", True, (0, 0, 0))
+    screen.blit(score_text, (10, 10))
 
 class Bird(pg.sprite.Sprite):
     def __init__(self):
@@ -67,6 +75,7 @@ class Pipe(pg.sprite.Sprite):
             self.rect =self.image.get_rect(
                 topleft=(SCREEN_WIDTH, gap_start + PIPE_GAP)
             )
+        self.passed = False
 
     def update(self):
         self.rect.x -= SPEED
@@ -86,6 +95,9 @@ def make_pipes():
 make_pipes()
 
 def main():
+    global score
+    score = 0
+
     while True:
         # 1
         events = pg.event.get()
@@ -106,10 +118,15 @@ def main():
         if collisions:
             # show_end_screen()
             return
+        for p in pipes:
+            if p.rect.right < bird.rect.left and not p.passed:
+                p.passed = True
+                score += 0.5
         # 3
         screen.fill(WHITE)
         screen.blit(bird.image, bird.rect)
         pipes.draw(screen)
+        draw_score()
         pg.display.update()
         pg.time.delay(30)
 
