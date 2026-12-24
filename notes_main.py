@@ -1,81 +1,61 @@
-import pygame
-import random
+from pprint import pprint
+import requests
+from mcpi.minecraft import Minecraft
+import time
+import re
+mc = Minecraft.create()
 
-pygame.init()
+def build_floor(data,floor,x,y,z,length,width):
+    global count_blocks
+    for j in range(width):
+        for i in range(length):
+            #Получаем информацию о блоке
+            block_data = data[j*length+i].split('-')
+            main_id_block = int(block_data[0])
+            second_id_block = int(block_data[1])
+            print(main_id_block,second_id_block, end=' ')
+            #Строим блок в мире майнкрафт
+            mc.setBlock(i+x, floor+y-1, j+z, main_id_block, second_id_block)
+            #Считаем количество использованны блоков
+            count_blocks += 1
+            # time.sleep(0.001)
+        print()
 
-W, H = 800, 600
+def get_data(id):
+    url = f'https://mcpehub.org/plan.php?id={id}'
+    response = requests.get(url)
+    id_build = int(re.findall(r'data-build-id="(\d+)', response.text)[0])
 
-display = pygame.display.set_mode((W, H))
+    url = f'https://mcpehub.org/engine/ajax/building-get.php?id={id_build}'
+    build_data = requests.get(url).json()
 
-def draw_score(score):
-    font = pygame.font.get_default_font()
-    font = pygame.font.Font(font, 48)
-    render = font.render(str(score), 1, 'green')
-    render_hitbox = render.get_rect(topleft=(0, 0))
-    display.blit(render, render_hitbox)
+    return build_data, id_build
 
-def is_key_pressed(key):
-    return pygame.key.get_pressed()[key]
+buildings = {}
 
-def where_mouse_pressed(mouse_key):
-    if pygame.mouse.get_pressed(num_buttons=5)[mouse_key]:
-        return pygame.mouse.get_pos()
+width = 20
+height = 16
+pages = 22
 
-class Crosshair:
-    def __init__(self):
-        self.sprite = pygame.image.load('crosshair_small.png')
-        self.hitbox = self.sprite.get_rect()
+pos = mc.player.getTilePos()
+x = pos.x
+y = pos.y
+z = pos.z
 
-    def draw(self):
-        display.blit(self.sprite, self.hitbox)
+count_blocks = 0
 
-    def move(self):
-        self.hitbox.center = pygame.mouse.get_pos()
 
-class Target:
-    def __init__(self):
-        self.sprite = pygame.image.load('target_small.png')
-        self.hitbox = self.sprite.get_rect()
-        self.hits_number = 0
+build_id = int(input('Введите id постройки: '))
+build_data, build_id = get_data(build_id)
 
-    def draw(self):
-        display.blit(self.sprite, self.hitbox)
+height = int(build_data['height']) + 1
+length = int(build_data['length'])
+width = int(build_data['width'])
 
-    def move(self):
-        if self.is_clicked_by(crosshair):
-            w = self.hitbox.width
-            h = self.hitbox.height
-            self.hitbox.x = random.randint(0, W - w)
-            self.hitbox.y = random.randint(0, H - h)
-            self.hits_number += 1
 
-    def is_clicked_by(self, crosshair: Crosshair):
-        if where_mouse_pressed(0):
-            horiz = self.hitbox.left < crosshair.hitbox.centerx < self.hitbox.right
-            vert = self.hitbox.top < crosshair.hitbox.centery < self.hitbox.bottom
-            return horiz and vert
-
-crosshair = Crosshair()
-target = Target()
-
-def main():
-    while True:
-        # 1) Считывание ввода
-        for e in pygame.event.get():
-            if e.type == pygame.QUIT:
-                return
-        # -------------------
-        # 2) Обновление состояния игры
-        crosshair.move()
-        target.move()
-        # -------------------
-        # 3) Отрисовка обновленного состояния
-        display.fill('black')
-        draw_score(target.hits_number)
-        target.draw()
-        crosshair.draw()
-        pygame.display.update()
-        pygame.time.delay(1000 // 60)
-        # -------------------
-
-main()
+for i in range(1, height):
+    url = f'https://mcpehub.org/uploads/buildings/{build_id}/{i}.json'
+    response = requests.get(url)
+    data = response.json()
+    build_floor(data,i,x,y,z,width,length)
+print('Всего блоков использовано:',count_blocks)
